@@ -4,8 +4,8 @@ Private copy of [longbridge/gpui-kit](https://github.com/longbridge/gpui-kit), k
 
 | Branch | What it is |
 |---|---|
-| `main` | Upstream's `main` as of the copy. Updated only when we sync |
-| `sharex` (default) | Tag `v0.10.0` (`f697c313`), the version ShareX uses (crates `gpui-kit`, `gpui-component` and `gpui-base` 0.10.0), plus our patches listed below |
+| `main` | Upstream's `main` as of the copy. Not synced since (see below) |
+| `sharex` (default) | Tag `v0.12.0` (`7fa360ad`), the version ShareX uses (crates `gpui-kit`, `gpui-component` and `gpui-base` 0.12.0), plus our patches listed below |
 
 ## Patches
 
@@ -14,13 +14,24 @@ None yet. Each patch is one commit on `sharex` and gets a row here: what it fixe
 | Commit | What and why | Upstream |
 |---|---|---|
 
+## Reading the source while debugging ShareX
+
+ShareX-Rust builds the published crates, so this branch must stay at the tag it pins. Check out `sharex` next to the
+ShareX-Rust checkout (`../gpui-kit`). The steps to build ShareX against this source are in ShareX-Rust's
+`docs/rust/DEVELOPMENT.md`, section "GPUI Kit source".
+
 ## Syncing with upstream
 
+Merge the new tag into `sharex` when ShareX-Rust moves to it. Do not rebase: that would need a force-push.
+
 ```bash
-git fetch upstream            # upstream = https://github.com/longbridge/gpui-kit.git
-git push origin upstream/main:main
-git switch sharex && git rebase <new pin>   # only when ShareX-Rust moves to a newer version
+git fetch --tags upstream     # upstream = https://github.com/longbridge/gpui-kit.git
+git switch sharex && git merge --no-ff <new tag>
+git push origin sharex
 ```
+
+Pushing `main` or a `v*` tag here would start upstream's build and release workflows (`.github/workflows`), which do not
+check which repository they run in. Turn them off first if `main` or the tags have to be mirrored.
 
 ## Sending a patch upstream
 
