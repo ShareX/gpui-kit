@@ -5,7 +5,9 @@ Private copy of [longbridge/gpui-kit](https://github.com/longbridge/gpui-kit), k
 | Branch | What it is |
 |---|---|
 | `main` | Upstream's `main` as of the copy. Not synced since (see below) |
-| `sharex` (default) | Tag `v0.12.0` (`7fa360ad`), the version ShareX uses (crates `gpui-kit`, `gpui-component` and `gpui-base` 0.12.0), plus our patches listed below |
+| `sharex` (default) | Tag `v0.13.0` (`24bbe05a`), the version ShareX uses (crates `gpui-kit`, `gpui-component` and `gpui-base` 0.13.0), plus our patches listed below |
+
+ShareX-Rust builds GPUI Kit from crates.io, so this branch is for debugging and preparing patches, and a fix here reaches ShareX only after a ShareX-Rust PR points the dependency at it.
 
 ## Patches
 
