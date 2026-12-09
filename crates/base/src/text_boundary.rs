@@ -114,9 +114,43 @@ fn clip_offset_left(text: &str, offset: usize) -> usize {
     offset
 }
 
+/// Whether a line break at `ix` would separate a hyphen from the word it starts, as in
+/// `-draw_mouse`. The C# ShareX keeps them together, and so does rule LB20a of UAX #14, which
+/// `unicode-linebreak` does not implement.
+pub(crate) fn splits_word_initial_hyphen(text: &str, ix: usize) -> bool {
+    use unicode_linebreak::{BreakClass, break_property};
+
+    let class = |character: char| break_property(u32::from(character));
+    let mut before = text[..ix].chars().rev();
+    before.next() == Some('-')
+        && before.next().is_none_or(|character| {
+            matches!(
+                class(character),
+                BreakClass::Mandatory
+                    | BreakClass::CarriageReturn
+                    | BreakClass::LineFeed
+                    | BreakClass::NextLine
+                    | BreakClass::Space
+                    | BreakClass::ZeroWidthSpace
+                    | BreakClass::Contingent
+                    | BreakClass::NonBreakingGlue
+            )
+        })
+        && text[ix..].chars().next().is_some_and(|character| {
+            // The last two are letters such as Greek ones, which UAX #14 counts as alphabetic.
+            matches!(
+                class(character),
+                BreakClass::Alphabetic
+                    | BreakClass::HebrewLetter
+                    | BreakClass::Ambiguous
+                    | BreakClass::Unknown
+            )
+        })
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::word_range_at;
+    use super::{splits_word_initial_hyphen, word_range_at};
 
     /// The text, where a double-click lands (at the start of the first match, or
     /// at the end of the text for `None`), and the word it selects.
@@ -142,6 +176,24 @@ pub(crate) mod tests {
         ("مرحبا\n", None, None),
         ("مرحبا\r\n", None, None),
     ];
+
+    #[test]
+    fn a_word_initial_hyphen_stays_with_its_word() {
+        for (text, ix) in [
+            ("-a", 1),
+            ("x -a", 3),
+            ("x\u{a0}-a", 4),
+            ("x\u{200b}-a", 5),
+            ("-α", 1),
+            ("-א", 1),
+        ] {
+            assert!(splits_word_initial_hyphen(text, ix), "{text:?} at {ix}");
+        }
+        // Inside a word, on its own, before a number and after another dash.
+        for (text, ix) in [("x-a", 2), ("a - b", 4), ("-1", 1), ("--a", 2), ("ab", 1)] {
+            assert!(!splits_word_initial_hyphen(text, ix), "{text:?} at {ix}");
+        }
+    }
 
     #[test]
     fn test_word_range_at_rtl() {

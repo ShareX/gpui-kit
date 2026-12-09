@@ -12,6 +12,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use wrap_width::{MeasuredWrap, WidthRange};
 
+use crate::text_boundary::splits_word_initial_hyphen;
 use gpui::{
     App, Bounds, ContentMask, Font, FontStyle, FontWeight, LineFragment, Pixels, Point, ShapedLine,
     Size, TextAlign, Window, point, px, size,
@@ -86,7 +87,7 @@ fn measured_wrap_boundaries(
         .collect();
     let opportunities: Vec<usize> = unicode_linebreak::linebreaks(text)
         .map(|(ix, _)| ix)
-        .filter(|ix| ends.binary_search(ix).is_ok())
+        .filter(|ix| ends.binary_search(ix).is_ok() && !splits_word_initial_hyphen(text, *ix))
         .collect();
     let mut result = Vec::new();
     let mut first = 0;
@@ -230,7 +231,7 @@ fn measured_wrap_ranges(
     opportunities.extend(
         unicode_linebreak::linebreaks(text)
             .map(|(ix, _)| ix)
-            .filter(|&ix| ends.contains(ix)),
+            .filter(|&ix| ends.contains(ix) && !splits_word_initial_hyphen(text, ix)),
     );
     let opportunities = opportunities.as_slice();
     let mut result = Vec::new();
@@ -2117,6 +2118,15 @@ mod tests {
         assert!(wrapped_at("      ", 3.).is_empty());
         // Spaces inside a row still count.
         assert_eq!(wrapped_at("a  b", 3.), vec![3]);
+    }
+
+    #[test]
+    fn a_wrap_keeps_a_word_initial_hyphen_with_its_word() {
+        assert_eq!(wrapped_at("aaa -draw", 6.), vec![4]);
+        // A hyphen inside a word still ends a row.
+        assert_eq!(wrapped_at("aaa x-draw", 6.), vec![6]);
+        // A word too long for the row is still cut where it stops fitting.
+        assert_eq!(wrapped_at("-abcdefg", 4.), vec![4]);
     }
 
     #[cfg(target_os = "linux")]
