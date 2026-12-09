@@ -56,7 +56,14 @@ pub enum WrappingIndent {
     Same,
 }
 
-/// Unmodified upstream character-first algorithm is the independent differential-test oracle.
+/// Where the width of `text[start..end]` stops counting: trailing spaces hang past the wrap
+/// width, like in the C# ShareX, so a row can end in a space that has no room of its own.
+fn hung_end(text: &str, start: usize, end: usize) -> usize {
+    start + text[start..end].trim_end_matches(' ').len()
+}
+
+/// Upstream's character-first algorithm is the independent differential-test oracle. Like the
+/// production search, it lets trailing spaces hang.
 #[cfg(test)]
 fn measured_wrap_boundaries(
     text: &str,
@@ -95,7 +102,8 @@ fn measured_wrap_boundaries(
         let remaining = ends.len() - first;
         let mut low = 0;
         let mut high = 1;
-        while measure(&text[start..ends[first + high - 1]]) <= available {
+        let mut measure_row = |end: usize| measure(&text[start..hung_end(text, start, end)]);
+        while measure_row(ends[first + high - 1]) <= available {
             low = high;
             if high == remaining {
                 break;
@@ -104,7 +112,7 @@ fn measured_wrap_boundaries(
         }
         while low + 1 < high {
             let mid = (low + high) / 2;
-            if measure(&text[start..ends[first + mid - 1]]) <= available {
+            if measure_row(ends[first + mid - 1]) <= available {
                 low = mid;
             } else {
                 high = mid;
@@ -147,7 +155,7 @@ fn monospace_wrap(
     if text.is_empty() {
         return MeasuredWrap::unbroken(WidthRange::all());
     }
-    if let Some(line_width) = widths.width(text.len())
+    if let Some(line_width) = widths.width(hung_end(text, 0, text.len()))
         && line_width <= width
     {
         let mut valid_widths = WidthRange::all();
@@ -169,7 +177,7 @@ fn fast_wrap(
     scratch: &mut WrapScratch,
     widths: &LineWidths<'_>,
 ) -> MeasuredWrap {
-    let line_width = widths.width(0..text.len());
+    let line_width = widths.width(0..hung_end(text, 0, text.len()));
     if line_width <= width {
         let mut valid_widths = WidthRange::all();
         valid_widths.fits(line_width, width, px(0.));
@@ -249,7 +257,7 @@ fn measured_wrap_ranges(
                 return None;
             }
             Some(valid_widths.fits(
-                measure(start..end),
+                measure(start..hung_end(text, start, end)),
                 available,
                 if start == 0 { px(0.) } else { indent_width },
             ))
@@ -2083,6 +2091,52 @@ mod tests {
             assert_eq!(cursor.row, usize::from(value.ends_with('s')));
             previous = text;
         }
+    }
+
+    /// Rows broken by the production search and by the oracle, one pixel per grapheme.
+    fn wrapped_at(text: &str, width: f32) -> Vec<usize> {
+        let measure = |s: &str| px(s.graphemes(true).count() as f32);
+        let ixs = |boundaries: Vec<Boundary>| boundaries.iter().map(|b| b.ix).collect::<Vec<_>>();
+        let indent = WrappingIndent::None;
+        let production = measured_wrap(text, px(width), indent, &mut Default::default(), measure);
+        let production = ixs(production.boundaries);
+        let oracle = ixs(measured_wrap_boundaries(text, px(width), indent, measure));
+        assert_eq!(production, oracle, "{text:?} at {width}");
+        production
+    }
+
+    #[test]
+    fn trailing_spaces_hang_past_the_wrap_width() {
+        // "waits with " is 11 wide with its space, 10 without.
+        assert_eq!(wrapped_at("waits with a", 10.), vec![11]);
+        assert_eq!(wrapped_at("waits with a", 9.), vec![6]);
+        assert_eq!(wrapped_at("hello world", 8.), vec![6]);
+        // A run of spaces stays on the row it ends, however long it is.
+        assert_eq!(wrapped_at("abc      de", 3.), vec![9]);
+        assert!(wrapped_at("abc      ", 3.).is_empty());
+        assert!(wrapped_at("      ", 3.).is_empty());
+        // Spaces inside a row still count.
+        assert_eq!(wrapped_at("a  b", 3.), vec![3]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn production_wrap_lets_a_trailing_space_hang() {
+        let cx = shaping_test_context();
+        cx.update(|cx| {
+            let font = test_font();
+            let font_size = px(14.);
+            let value = "waits with a";
+            let width = shaped_width("waits with", &font, font_size, cx);
+            assert!(shaped_width("waits with ", &font, font_size, cx) > width);
+            let text = Rope::from(value);
+            let mut wrapper = TextWrapper::new(font, font_size, Some(width));
+            wrapper.update(&text, &(0..0), &text, cx);
+            assert_eq!(
+                wrapper.line(0).unwrap().wrapped_lines.as_slice(),
+                [0..11, 11..value.len()]
+            );
+        });
     }
 
     #[test]

@@ -1596,7 +1596,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         );
         for info in &mut cursor_infos {
             info.bounds.origin.x += scroll_offset.x;
-            if last_layout.text_align == TextAlign::Right {
+            // Spaces that hang past the wrap width can put the caret past the input too.
+            if last_layout.text_align == TextAlign::Right || last_layout.wrap_width.is_some() {
                 info.bounds.origin.x = info.bounds.origin.x.min(bounds.right() - CURSOR_WIDTH);
             }
         }
@@ -7557,6 +7558,31 @@ mod tests {
             assert_eq!(frame(window, cx), 0, "not focused");
             editor.update(cx, |state, cx| state.focus(window, cx));
             assert_eq!(frame(window, cx), 1, "focused again");
+        });
+    }
+
+    #[gpui::test]
+    fn the_caret_stays_in_view_after_spaces_that_hang_past_the_wrap_width(cx: &mut TestAppContext) {
+        let text = format!("word{}", " ".repeat(200));
+        let (editor, window) = decoration_editor(cx, &text, true);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(text.len()..text.len(), cx)
+            });
+            window.draw(cx).clear(cx);
+            let state = editor.read(cx);
+            let layout = state.last_layout.clone().unwrap();
+            let input_bounds = state.input_bounds;
+            // The spaces hang, so the text is one row and nothing scrolls sideways.
+            assert_eq!(state.display_map.wrap_row_count(), 1);
+            assert_eq!(state.scroll_handle.offset().x, px(0.));
+            let element = TextElement::new(editor.clone());
+            let mut bounds = input_bounds;
+            let (carets, _, _, _) =
+                element.layout_cursors(&layout, &mut bounds, input_bounds.size, false, false, cx);
+            assert_eq!(carets[0].bounds.right(), input_bounds.right());
         });
     }
 
