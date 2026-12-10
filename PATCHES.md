@@ -33,7 +33,8 @@ the code editor use. Labels, tooltips and rich text wrap with GPUI's own `LineWr
 
 1. **Trailing spaces hang past the wrap width.** The wrapper measured a row with its trailing spaces. It now leaves
    them out, as the C# ShareX does, both in the search and in the shortcut for a line that fits on one row. A caret
-   after many hung spaces is kept at the edge of the input (`input/base/element.rs`).
+   after hung spaces stays inside the wrap width, since a host may clip the input there (`input/base/element.rs`,
+   a second commit, `fix(input): keep the caret inside the wrap width`).
 2. **No break after a word-initial hyphen.** `unicode-linebreak` 0.1.5 does not implement rule LB20a of Unicode's line
    breaking algorithm (UAX #14). The wrapper, and the rich text wrap extension (`text/inline_flow.rs`), now drop that
    break. A word too long for a row is still cut where it stops fitting.

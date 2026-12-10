@@ -1596,9 +1596,17 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         );
         for info in &mut cursor_infos {
             info.bounds.origin.x += scroll_offset.x;
-            // Spaces that hang past the wrap width can put the caret past the input too.
-            if last_layout.text_align == TextAlign::Right || last_layout.wrap_width.is_some() {
-                info.bounds.origin.x = info.bounds.origin.x.min(bounds.right() - CURSOR_WIDTH);
+            // Spaces that hang past the wrap width must not take the caret past it: a host may
+            // clip the input there.
+            let right_edge = match (last_layout.text_align, last_layout.wrap_width) {
+                (TextAlign::Left, Some(wrap_width)) => {
+                    Some(bounds.left() + last_layout.text_origin_x + wrap_width)
+                }
+                (TextAlign::Right, _) | (TextAlign::Center, Some(_)) => Some(bounds.right()),
+                _ => None,
+            };
+            if let Some(right_edge) = right_edge {
+                info.bounds.origin.x = info.bounds.origin.x.min(right_edge - CURSOR_WIDTH);
             }
         }
 
@@ -7562,7 +7570,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_caret_stays_in_view_after_spaces_that_hang_past_the_wrap_width(cx: &mut TestAppContext) {
+    fn the_caret_stays_inside_the_wrap_width_after_hung_spaces(cx: &mut TestAppContext) {
         let text = format!("word{}", " ".repeat(200));
         let (editor, window) = decoration_editor(cx, &text, true);
         let mut cx = VisualTestContext::from_window(window.into(), cx);
@@ -7582,7 +7590,8 @@ mod tests {
             let mut bounds = input_bounds;
             let (carets, _, _, _) =
                 element.layout_cursors(&layout, &mut bounds, input_bounds.size, false, false, cx);
-            assert_eq!(carets[0].bounds.right(), input_bounds.right());
+            let wrap_edge = input_bounds.left() + layout.text_origin_x + layout.wrap_width.unwrap();
+            assert_eq!(carets[0].bounds.right(), wrap_edge);
         });
     }
 
