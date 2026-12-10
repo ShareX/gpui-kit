@@ -58,9 +58,15 @@ pub enum WrappingIndent {
 }
 
 /// Where the width of `text[start..end]` stops counting: trailing spaces hang past the wrap
-/// width, like in the C# ShareX, so a row can end in a space that has no room of its own.
+/// width, like in the C# ShareX, so a row can end in a space that has no room of its own. A
+/// paragraph that reads right to left still counts them: its rows are lined up at the right by
+/// their whole width, so spaces past that width would move the text.
 fn hung_end(text: &str, start: usize, end: usize) -> usize {
-    start + text[start..end].trim_end_matches(' ').len()
+    if unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl {
+        end
+    } else {
+        start + text[start..end].trim_end_matches(' ').len()
+    }
 }
 
 /// Upstream's character-first algorithm is the independent differential-test oracle. Like the
@@ -2118,6 +2124,9 @@ mod tests {
         assert!(wrapped_at("      ", 3.).is_empty());
         // Spaces inside a row still count.
         assert_eq!(wrapped_at("a  b", 3.), vec![3]);
+        // A right to left paragraph counts them: "אב גד " does not fit in 5, its text does.
+        assert_eq!(wrapped_at("אב גד ה", 5.), vec!["אב ".len()]);
+        assert_eq!(wrapped_at("ab cd e", 5.), vec!["ab cd ".len()]);
     }
 
     #[test]

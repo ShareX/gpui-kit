@@ -1572,7 +1572,20 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
 
             // Apply the final horizontal offset to every caret after cursor-follow and
             // deferred scrolling have been resolved, regardless of selection order.
-            let cursor_x = bounds.left() + cursor_pos.x + last_layout.text_origin_x;
+            let mut cursor_x = bounds.left() + cursor_pos.x + last_layout.text_origin_x;
+            // Spaces that hang past the wrap width must not take the caret past it: a host may
+            // clip the input there. A right to left row is lined up past that width and hangs
+            // none, so its caret is left alone.
+            let left_aligned = visible_buffer_lines
+                .iter()
+                .position(|&line| line == cursor_row)
+                .is_some_and(|ix| lines[ix].align == TextAlign::Left);
+            if let Some(wrap_width) = last_layout.wrap_width
+                && left_aligned
+            {
+                let wrap_edge = bounds.left() + last_layout.text_origin_x + wrap_width;
+                cursor_x = cursor_x.min(wrap_edge - CURSOR_WIDTH);
+            }
             cursor_infos.push(CursorRenderInfo {
                 bounds: Bounds::new(
                     point(
@@ -1596,17 +1609,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
         );
         for info in &mut cursor_infos {
             info.bounds.origin.x += scroll_offset.x;
-            // Spaces that hang past the wrap width must not take the caret past it: a host may
-            // clip the input there.
-            let right_edge = match (last_layout.text_align, last_layout.wrap_width) {
-                (TextAlign::Left, Some(wrap_width)) => {
-                    Some(bounds.left() + last_layout.text_origin_x + wrap_width)
-                }
-                (TextAlign::Right, _) | (TextAlign::Center, Some(_)) => Some(bounds.right()),
-                _ => None,
-            };
-            if let Some(right_edge) = right_edge {
-                info.bounds.origin.x = info.bounds.origin.x.min(right_edge - CURSOR_WIDTH);
+            if last_layout.text_align == TextAlign::Right {
+                info.bounds.origin.x = info.bounds.origin.x.min(bounds.right() - CURSOR_WIDTH);
             }
         }
 
