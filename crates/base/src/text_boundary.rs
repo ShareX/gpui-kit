@@ -116,13 +116,13 @@ fn clip_offset_left(text: &str, offset: usize) -> usize {
 
 /// Whether a line break at `ix` would separate a hyphen from the word it starts, as in
 /// `-draw_mouse`. The C# ShareX keeps them together, and so does rule LB20a of UAX #14, which
-/// `unicode-linebreak` does not implement.
+/// `unicode-linebreak` does not implement. The rule counts the hyphen-minus and U+2010.
 pub(crate) fn splits_word_initial_hyphen(text: &str, ix: usize) -> bool {
     use unicode_linebreak::{BreakClass, break_property};
 
     let class = |character: char| break_property(u32::from(character));
     let mut before = text[..ix].chars().rev();
-    before.next() == Some('-')
+    matches!(before.next(), Some('-' | '\u{2010}'))
         && before.next().is_none_or(|character| {
             matches!(
                 class(character),
@@ -186,11 +186,23 @@ pub(crate) mod tests {
             ("x\u{200b}-a", 5),
             ("-α", 1),
             ("-א", 1),
+            ("\u{2010}a", 3),
+            ("x \u{2010}a", 5),
         ] {
             assert!(splits_word_initial_hyphen(text, ix), "{text:?} at {ix}");
         }
         // Inside a word, on its own, before a number and after another dash.
-        for (text, ix) in [("x-a", 2), ("a - b", 4), ("-1", 1), ("--a", 2), ("ab", 1)] {
+        for (text, ix) in [
+            ("x-a", 2),
+            ("x\u{2010}a", 4),
+            ("a - b", 4),
+            ("a \u{2010} b", 6),
+            ("-1", 1),
+            ("\u{2010}1", 3),
+            ("--a", 2),
+            ("-\u{2010}a", 4),
+            ("ab", 1),
+        ] {
             assert!(!splits_word_initial_hyphen(text, ix), "{text:?} at {ix}");
         }
     }
