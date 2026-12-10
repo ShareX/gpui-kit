@@ -605,6 +605,16 @@ pub(super) fn clamp_vertical_scroll_offset_f64(
     scroll_top.clamp((input_height - scroll_height).min(0.0), 0.0)
 }
 
+/// Where to draw a caret that hung spaces may have taken past the wrap edge: just inside the
+/// edge when it is past it, otherwise where it already is.
+fn hung_caret_x(cursor_x: Pixels, wrap_edge: Pixels) -> Pixels {
+    if cursor_x > wrap_edge {
+        wrap_edge - CURSOR_WIDTH
+    } else {
+        cursor_x
+    }
+}
+
 #[cfg(test)]
 fn clamp_vertical_scroll_offset(
     scroll_top: Pixels,
@@ -1574,8 +1584,8 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             // deferred scrolling have been resolved, regardless of selection order.
             let mut cursor_x = bounds.left() + cursor_pos.x + last_layout.text_origin_x;
             // Spaces that hang past the wrap width must not take the caret past it: a host may
-            // clip the input there. A right to left row is lined up past that width and hangs
-            // none, so its caret is left alone.
+            // clip the input there. A caret at the edge or before it stays where it is. A right
+            // to left row is lined up past that width and hangs none, so its caret is left alone.
             let left_aligned = visible_buffer_lines
                 .iter()
                 .position(|&line| line == cursor_row)
@@ -1584,7 +1594,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                 && left_aligned
             {
                 let wrap_edge = bounds.left() + last_layout.text_origin_x + wrap_width;
-                cursor_x = cursor_x.min(wrap_edge - CURSOR_WIDTH);
+                cursor_x = hung_caret_x(cursor_x, wrap_edge);
             }
             cursor_infos.push(CursorRenderInfo {
                 bounds: Bounds::new(
@@ -7571,6 +7581,14 @@ mod tests {
             editor.update(cx, |state, cx| state.focus(window, cx));
             assert_eq!(frame(window, cx), 1, "focused again");
         });
+    }
+
+    #[test]
+    fn only_a_caret_past_the_wrap_edge_moves() {
+        assert_eq!(hung_caret_x(px(150.), px(100.)), px(100.) - CURSOR_WIDTH);
+        // A row that fills the width keeps its caret after the last letter.
+        assert_eq!(hung_caret_x(px(100.), px(100.)), px(100.));
+        assert_eq!(hung_caret_x(px(40.), px(100.)), px(40.));
     }
 
     #[gpui::test]
