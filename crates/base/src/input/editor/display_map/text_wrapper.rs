@@ -57,12 +57,21 @@ pub enum WrappingIndent {
     Same,
 }
 
+/// Whether a paragraph reads right to left. This reads the line up to its first letter with a
+/// direction, so a line of digits or symbols is read to its end: ask once for each line, not
+/// for each width a wrap search tries.
+fn reads_right_to_left(text: &str) -> bool {
+    #[cfg(test)]
+    wrap_width::DIRECTION_READS.with(|count| count.set(count.get() + 1));
+    unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl
+}
+
 /// Where the width of `text[start..end]` stops counting: trailing spaces hang past the wrap
 /// width, like in the C# ShareX, so a row can end in a space that has no room of its own. A
 /// paragraph that reads right to left still counts them: its rows are lined up at the right by
 /// their whole width, so spaces past that width would move the text.
-fn hung_end(text: &str, start: usize, end: usize) -> usize {
-    if unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl {
+fn hung_end(text: &str, start: usize, end: usize, right_to_left: bool) -> usize {
+    if right_to_left {
         end
     } else {
         start + text[start..end].trim_end_matches(' ').len()
@@ -87,6 +96,7 @@ fn measured_wrap_boundaries(
         0
     };
     let indent_width = measure(&text[..indent]);
+    let right_to_left = reads_right_to_left(text);
     let ends: Vec<usize> = text
         .grapheme_indices(true)
         .map(|(ix, grapheme)| ix + grapheme.len())
@@ -109,7 +119,8 @@ fn measured_wrap_boundaries(
         let remaining = ends.len() - first;
         let mut low = 0;
         let mut high = 1;
-        let mut measure_row = |end: usize| measure(&text[start..hung_end(text, start, end)]);
+        let mut measure_row =
+            |end: usize| measure(&text[start..hung_end(text, start, end, right_to_left)]);
         while measure_row(ends[first + high - 1]) <= available {
             low = high;
             if high == remaining {
@@ -162,7 +173,8 @@ fn monospace_wrap(
     if text.is_empty() {
         return MeasuredWrap::unbroken(WidthRange::all());
     }
-    if let Some(line_width) = widths.width(hung_end(text, 0, text.len()))
+    // Printable ASCII never reads right to left.
+    if let Some(line_width) = widths.width(hung_end(text, 0, text.len(), false))
         && line_width <= width
     {
         let mut valid_widths = WidthRange::all();
@@ -184,7 +196,7 @@ fn fast_wrap(
     scratch: &mut WrapScratch,
     widths: &LineWidths<'_>,
 ) -> MeasuredWrap {
-    let line_width = widths.width(0..hung_end(text, 0, text.len()));
+    let line_width = widths.width(0..hung_end(text, 0, text.len(), reads_right_to_left(text)));
     if line_width <= width {
         let mut valid_widths = WidthRange::all();
         valid_widths.fits(line_width, width, px(0.));
@@ -228,6 +240,7 @@ fn measured_wrap_ranges(
         0
     };
     let indent_width = measure(0..indent);
+    let right_to_left = reads_right_to_left(text);
     let WrapScratch {
         ends,
         opportunities,
@@ -264,7 +277,7 @@ fn measured_wrap_ranges(
                 return None;
             }
             Some(valid_widths.fits(
-                measure(start..hung_end(text, start, end)),
+                measure(start..hung_end(text, start, end, right_to_left)),
                 available,
                 if start == 0 { px(0.) } else { indent_width },
             ))
@@ -2127,6 +2140,22 @@ mod tests {
         // A right to left paragraph counts them: "אב גד " does not fit in 5, its text does.
         assert_eq!(wrapped_at("אב גד ה", 5.), vec!["אב ".len()]);
         assert_eq!(wrapped_at("ab cd e", 5.), vec!["ab cd ".len()]);
+    }
+
+    #[test]
+    fn a_long_line_of_digits_reads_its_direction_once() {
+        // No letter says which way it reads, so each read goes to the end of the line.
+        let text = "1".repeat(5000);
+        wrap_width::DIRECTION_READS.with(|count| count.set(0));
+        let wrap = measured_wrap(
+            &text,
+            px(80.),
+            WrappingIndent::None,
+            &mut Default::default(),
+            |s| px(s.len() as f32),
+        );
+        assert_eq!(wrap.boundaries.len(), 62);
+        assert_eq!(wrap_width::DIRECTION_READS.with(|count| count.get()), 1);
     }
 
     #[test]
