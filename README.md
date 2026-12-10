@@ -1,5 +1,5 @@
-> **ShareX team copy.** The `sharex` branch is upstream `v0.13.0` with **no code patches yet**;
-> see [PATCHES.md](PATCHES.md). ShareX builds GPUI Kit from crates.io, not from this repository.
+> **ShareX team copy.** The `sharex` branch is upstream `v0.13.0` with the ShareX patches listed in
+> [PATCHES.md](PATCHES.md). ShareX builds GPUI Kit from this repository.
 > The rest of this page is upstream's README.
 
 <p align="center">

@@ -6,29 +6,57 @@ public on 10 December 2026.
 | Branch | What it is |
 |---|---|
 | `main` | Upstream's `main` as of the copy. Not synced since (see below) |
-| `sharex` (default) | Tag `v0.13.0` (`24bbe05a`), the version ShareX uses (crates `gpui-kit`, `gpui-component` and `gpui-base` 0.13.0), plus our patches listed below |
+| `sharex` (default) | Tag `v0.13.0` (`24bbe05a`) plus our patches listed below. ShareX uses it as `gpui-kit`, `gpui-component`, `gpui-base`, `gpui-component-macros` and `gpui-kit-assets` 0.13.0+sharex.1 |
 
-ShareX-Rust builds GPUI Kit from crates.io, so this branch is for debugging and preparing patches, and a fix here reaches ShareX only after a ShareX-Rust PR points the dependency at it.
+ShareX-Rust pins a commit of this repository with the `rev` of five `[patch.crates-io]` entries in its `Cargo.toml`,
+so a change here reaches ShareX only after a ShareX-Rust PR moves that `rev`.
 
 ## Patches
 
-**No code patches yet** (checked 10 December 2026). Apart from upstream `v0.13.0`, the `sharex` branch changes only this
-file and a note at the top of `README.md`. To check: `git diff --stat v0.13.0 sharex`.
+### At a glance
 
-Each patch is one commit on `sharex` and gets a row here: what it fixes, why, and whether it has been offered upstream.
+Two patches on top of upstream `v0.13.0`.
 
-| Commit | What and why | Upstream |
-|---|---|---|
+| # | Where | What was wrong | ShareX-Rust issue | Commit | Upstream |
+|---|---|---|---|---|---|
+| 1 | All | A word that fit moved to the next row because its trailing space did not | #1653 | [`00cc8f5`](https://github.com/ShareX/gpui-kit/commit/00cc8f59) | Can go upstream, not proposed yet |
+| 2 | All | A row could end in the hyphen that starts a word, splitting `-draw_mouse` | #1672 | [`a640d0c`](https://github.com/ShareX/gpui-kit/commit/a640d0c7) | Can go upstream, not proposed yet |
+
+Each patch is one commit and gets a row here and a paragraph under Details, in the same push. To check this list
+against the branch: `git log --no-merges v0.13.0..sharex` (commits that only touch documentation or versions are not
+patches).
+
+### Details
+
+Both are in `gpui-base`, in the text input's wrapper (`input/editor/display_map/text_wrapper.rs`), which text areas and
+the code editor use. Labels, tooltips and rich text wrap with GPUI's own `LineWrapper`, which these do not change.
+
+1. **Trailing spaces hang past the wrap width.** The wrapper measured a row with its trailing spaces. It now leaves
+   them out, as the C# ShareX does, both in the search and in the shortcut for a line that fits on one row. A caret
+   after many hung spaces is kept at the edge of the input (`input/base/element.rs`).
+2. **No break after a word-initial hyphen.** `unicode-linebreak` 0.1.5 does not implement rule LB20a of Unicode's line
+   breaking algorithm (UAX #14). The wrapper, and the rich text wrap extension (`text/inline_flow.rs`), now drop that
+   break. A word too long for a row is still cut where it stops fitting.
+
+## Versions
+
+The five crates ShareX builds are `0.13.0+sharex.N`. The part after `+` is build metadata, so a requirement for
+`0.13.0` still matches. Raise N with each change ShareX picks up.
+
+## Tests
+
+At `v0.13.0` some of upstream's own tests do not compile or fail (its CI run for the tag is red), so compare with the
+tag before blaming a patch.
 
 ## Reading the source while debugging ShareX
 
-ShareX-Rust builds the published crates, so this branch must stay at the tag it pins. Check out `sharex` next to the
+This branch must stay at the upstream tag ShareX-Rust asks for (`gpui-kit` 0.13.0). Check out `sharex` next to the
 ShareX-Rust checkout (`../gpui-kit`). The steps to build ShareX against this source are in ShareX-Rust's
 `docs/rust/DEVELOPMENT.md`, section "GPUI Kit source".
 
 ## Syncing with upstream
 
-Merge the new tag into `sharex` when ShareX-Rust moves to it. Do not rebase: that would need a force-push.
+Merge the new tag into `sharex` when ShareX-Rust moves to it, and set the five versions to `<new version>+sharex.1`. Do not rebase: that would need a force-push.
 
 ```bash
 git fetch --tags upstream     # upstream = https://github.com/longbridge/gpui-kit.git
