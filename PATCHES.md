@@ -19,7 +19,7 @@ Two patches on top of upstream `v0.13.0`.
 
 | # | Where | What was wrong | ShareX-Rust issue | Commit | Upstream |
 |---|---|---|---|---|---|
-| 1 | All | A word that fit moved to the next row because its trailing space did not | #1653 | [`00cc8f5`](https://github.com/ShareX/gpui-kit/commit/00cc8f59), follow-ups [`3325cc6`](https://github.com/ShareX/gpui-kit/commit/3325cc69) and [`29aef3c`](https://github.com/ShareX/gpui-kit/commit/29aef3ce) | Can go upstream, not proposed yet |
+| 1 | All | A word that fit moved to the next row because its trailing space did not | #1653 | [`00cc8f5`](https://github.com/ShareX/gpui-kit/commit/00cc8f59), follow-ups [`3325cc6`](https://github.com/ShareX/gpui-kit/commit/3325cc69), [`29aef3c`](https://github.com/ShareX/gpui-kit/commit/29aef3ce), [`d3a918d`](https://github.com/ShareX/gpui-kit/commit/d3a918d9) and [`3b8de25`](https://github.com/ShareX/gpui-kit/commit/3b8de25c) | Can go upstream, not proposed yet |
 | 2 | All | A row could end in the hyphen that starts a word, splitting `-draw_mouse` | #1672 | [`a640d0c`](https://github.com/ShareX/gpui-kit/commit/a640d0c7) | Can go upstream, not proposed yet |
 
 Each patch is one commit and gets a row here and a paragraph under Details, in the same push. To check this list
@@ -30,12 +30,14 @@ patches).
 
 Both are in `gpui-base`, in the text input's wrapper (`input/editor/display_map/text_wrapper.rs`), which text areas and
 the code editor use. Labels and tooltips wrap with GPUI's own `LineWrapper`, which these do not change, and so do the
-input's lines that hold inline elements or inlays.
+input's lines that hold inline elements. Lines with inlays or styled spans get both patches.
 
 1. **Trailing spaces hang past the wrap width.** The wrapper measured a row with its trailing spaces. It now leaves
    them out, as the C# ShareX does, both in the search and in the shortcut for a line that fits on one row. A paragraph
-   that reads right to left still counts them, since its rows are lined up by their whole width. A caret after hung
-   spaces stays inside the wrap width, since a host may clip the input there (`input/base/element.rs`).
+   that reads right to left still counts them, since its rows are lined up by their whole width. Which way a line reads
+   comes from its first letter that has a direction, not from the field's alignment. A caret that hung spaces take past
+   the wrap width is drawn just inside it, since a host may clip the input there (`input/base/element.rs`). An inlay
+   between a row's last word and its hung spaces is left out of that row's width.
 2. **No break after a word-initial hyphen.** `unicode-linebreak` 0.1.5 does not implement rule LB20a of Unicode's line
    breaking algorithm (UAX #14). The wrapper, and the rich text wrap extension (`text/inline_flow.rs`), now drop that
    break. A word too long for a row is still cut where it stops fitting.
