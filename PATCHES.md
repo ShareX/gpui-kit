@@ -6,7 +6,7 @@ public on 10 December 2026.
 | Branch | What it is |
 |---|---|
 | `main` | Upstream's `main` as of the copy. Not synced since (see below) |
-| `sharex` (default) | Tag `v0.13.0` (`24bbe05a`) plus our patches listed below. ShareX uses it as `gpui-kit`, `gpui-component`, `gpui-base`, `gpui-component-macros` and `gpui-kit-assets` 0.13.0+sharex.1 |
+| `sharex` (default) | Tag `v0.13.0` (`24bbe05a`) plus our patches listed below. ShareX uses it as `gpui-kit`, `gpui-component`, `gpui-base`, `gpui-component-macros` and `gpui-kit-assets` 0.13.0+sharex.2 |
 
 ShareX-Rust pins a commit of this repository with the `rev` of five `[patch.crates-io]` entries in its `Cargo.toml`,
 so a change here reaches ShareX only after a ShareX-Rust PR moves that `rev`.
@@ -20,7 +20,7 @@ Two patches on top of upstream `v0.13.0`.
 | # | Where | What was wrong | ShareX-Rust issue | Commit | Upstream |
 |---|---|---|---|---|---|
 | 1 | All | A word that fit moved to the next row because its trailing space did not | #1653 | [`00cc8f5`](https://github.com/ShareX/gpui-kit/commit/00cc8f59), follow-ups [`3325cc6`](https://github.com/ShareX/gpui-kit/commit/3325cc69), [`29aef3c`](https://github.com/ShareX/gpui-kit/commit/29aef3ce), [`d3a918d`](https://github.com/ShareX/gpui-kit/commit/d3a918d9) and [`3b8de25`](https://github.com/ShareX/gpui-kit/commit/3b8de25c) | Can go upstream, not proposed yet |
-| 2 | All | A row could end in the hyphen that starts a word, splitting `-draw_mouse` | #1672 | [`a640d0c`](https://github.com/ShareX/gpui-kit/commit/a640d0c7) | Can go upstream, not proposed yet |
+| 2 | All | A row could end in the hyphen that starts a word, splitting `-draw_mouse` | #1672 | [`a640d0c`](https://github.com/ShareX/gpui-kit/commit/a640d0c7), follow-up [`1918536`](https://github.com/ShareX/gpui-kit/commit/19185364) | Can go upstream, not proposed yet |
 
 Each patch is one commit and gets a row here and a paragraph under Details, in the same push. To check this list
 against the branch: `git log --no-merges v0.13.0..sharex` (commits that only touch documentation or versions are not
@@ -40,7 +40,7 @@ input's lines that hold inline elements. Lines with inlays or styled spans get b
    between a row's last word and its hung spaces is left out of that row's width.
 2. **No break after a word-initial hyphen.** `unicode-linebreak` 0.1.5 does not implement rule LB20a of Unicode's line
    breaking algorithm (UAX #14). The wrapper, and the rich text wrap extension (`text/inline_flow.rs`), now drop that
-   break. A word too long for a row is still cut where it stops fitting.
+   break, after a hyphen-minus or U+2010. A word too long for a row is still cut where it stops fitting.
 
 ## Versions
 

@@ -3814,7 +3814,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-base"
-version = "0.13.0+sharex.1"
+version = "0.13.0+sharex.2"
 dependencies = [
  "aho-corasick",
  "anyhow",
@@ -3897,7 +3897,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component"
-version = "0.13.0+sharex.1"
+version = "0.13.0+sharex.2"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -3990,7 +3990,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-component-macros"
-version = "0.13.0+sharex.1"
+version = "0.13.0+sharex.2"
 dependencies = [
  "proc-macro-crate 3.5.0",
  "proc-macro2",
@@ -4413,7 +4413,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-kit"
-version = "0.13.0+sharex.1"
+version = "0.13.0+sharex.2"
 dependencies = [
  "gpui-base",
  "gpui-component",
@@ -4432,7 +4432,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-kit-assets"
-version = "0.13.0+sharex.1"
+version = "0.13.0+sharex.2"
 dependencies = [
  "anyhow",
  "gpui-fast",
