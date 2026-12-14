@@ -18,6 +18,7 @@ use gpui::{
 use super::node::VerticalAlign;
 use super::state::ParagraphRows;
 use crate::text::text_view::{LinkClickHandlerFn, linked_image};
+use crate::text_boundary::splits_word_initial_hyphen;
 
 use super::{
     inline::{
@@ -1979,7 +1980,11 @@ impl<'a> WrapFragments<'a> {
             .collect();
         unicode_linebreak::linebreaks(&text)
             .map(|(ix, _)| ix)
-            .filter(|&ix| ix < text.len() && ends.binary_search(&ix).is_ok())
+            .filter(|&ix| {
+                ix < text.len()
+                    && ends.binary_search(&ix).is_ok()
+                    && !splits_word_initial_hyphen(&text, ix)
+            })
             .collect()
     }
 

@@ -12,6 +12,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use wrap_width::{MeasuredWrap, WidthRange};
 
+use crate::text_boundary::splits_word_initial_hyphen;
 use gpui::{
     App, Bounds, ContentMask, Font, FontStyle, FontWeight, LineFragment, Pixels, Point, ShapedLine,
     Size, TextAlign, Window, point, px, size,
@@ -56,7 +57,29 @@ pub enum WrappingIndent {
     Same,
 }
 
-/// Unmodified upstream character-first algorithm is the independent differential-test oracle.
+/// Whether a paragraph reads right to left. This reads the line up to its first letter with a
+/// direction, so a line of digits or symbols is read to its end: ask once for each line, not
+/// for each width a wrap search tries.
+fn reads_right_to_left(text: &str) -> bool {
+    #[cfg(test)]
+    wrap_width::DIRECTION_READS.with(|count| count.set(count.get() + 1));
+    unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl
+}
+
+/// Where the width of `text[start..end]` stops counting: trailing spaces hang past the wrap
+/// width, like in the C# ShareX, so a row can end in a space that has no room of its own. A
+/// paragraph that reads right to left still counts them: its rows are lined up at the right by
+/// their whole width, so spaces past that width would move the text.
+fn hung_end(text: &str, start: usize, end: usize, right_to_left: bool) -> usize {
+    if right_to_left {
+        end
+    } else {
+        start + text[start..end].trim_end_matches(' ').len()
+    }
+}
+
+/// Upstream's character-first algorithm is the independent differential-test oracle. Like the
+/// production search, it lets trailing spaces hang.
 #[cfg(test)]
 fn measured_wrap_boundaries(
     text: &str,
@@ -73,13 +96,14 @@ fn measured_wrap_boundaries(
         0
     };
     let indent_width = measure(&text[..indent]);
+    let right_to_left = reads_right_to_left(text);
     let ends: Vec<usize> = text
         .grapheme_indices(true)
         .map(|(ix, grapheme)| ix + grapheme.len())
         .collect();
     let opportunities: Vec<usize> = unicode_linebreak::linebreaks(text)
         .map(|(ix, _)| ix)
-        .filter(|ix| ends.binary_search(ix).is_ok())
+        .filter(|ix| ends.binary_search(ix).is_ok() && !splits_word_initial_hyphen(text, *ix))
         .collect();
     let mut result = Vec::new();
     let mut first = 0;
@@ -95,7 +119,9 @@ fn measured_wrap_boundaries(
         let remaining = ends.len() - first;
         let mut low = 0;
         let mut high = 1;
-        while measure(&text[start..ends[first + high - 1]]) <= available {
+        let mut measure_row =
+            |end: usize| measure(&text[start..hung_end(text, start, end, right_to_left)]);
+        while measure_row(ends[first + high - 1]) <= available {
             low = high;
             if high == remaining {
                 break;
@@ -104,7 +130,7 @@ fn measured_wrap_boundaries(
         }
         while low + 1 < high {
             let mid = (low + high) / 2;
-            if measure(&text[start..ends[first + mid - 1]]) <= available {
+            if measure_row(ends[first + mid - 1]) <= available {
                 low = mid;
             } else {
                 high = mid;
@@ -147,7 +173,8 @@ fn monospace_wrap(
     if text.is_empty() {
         return MeasuredWrap::unbroken(WidthRange::all());
     }
-    if let Some(line_width) = widths.width(text.len())
+    // Printable ASCII never reads right to left.
+    if let Some(line_width) = widths.width(hung_end(text, 0, text.len(), false))
         && line_width <= width
     {
         let mut valid_widths = WidthRange::all();
@@ -169,7 +196,7 @@ fn fast_wrap(
     scratch: &mut WrapScratch,
     widths: &LineWidths<'_>,
 ) -> MeasuredWrap {
-    let line_width = widths.width(0..text.len());
+    let line_width = widths.width(0..hung_end(text, 0, text.len(), reads_right_to_left(text)));
     if line_width <= width {
         let mut valid_widths = WidthRange::all();
         valid_widths.fits(line_width, width, px(0.));
@@ -213,6 +240,7 @@ fn measured_wrap_ranges(
         0
     };
     let indent_width = measure(0..indent);
+    let right_to_left = reads_right_to_left(text);
     let WrapScratch {
         ends,
         opportunities,
@@ -222,7 +250,7 @@ fn measured_wrap_ranges(
     opportunities.extend(
         unicode_linebreak::linebreaks(text)
             .map(|(ix, _)| ix)
-            .filter(|&ix| ends.contains(ix)),
+            .filter(|&ix| ends.contains(ix) && !splits_word_initial_hyphen(text, ix)),
     );
     let opportunities = opportunities.as_slice();
     let mut result = Vec::new();
@@ -249,7 +277,7 @@ fn measured_wrap_ranges(
                 return None;
             }
             Some(valid_widths.fits(
-                measure(start..end),
+                measure(start..hung_end(text, start, end, right_to_left)),
                 available,
                 if start == 0 { px(0.) } else { indent_width },
             ))
@@ -2288,6 +2316,80 @@ mod tests {
             assert_eq!(cursor.row, usize::from(value.ends_with('s')));
             previous = text;
         }
+    }
+
+    /// Rows broken by the production search and by the oracle, one pixel per grapheme.
+    fn wrapped_at(text: &str, width: f32) -> Vec<usize> {
+        let measure = |s: &str| px(s.graphemes(true).count() as f32);
+        let ixs = |boundaries: Vec<Boundary>| boundaries.iter().map(|b| b.ix).collect::<Vec<_>>();
+        let indent = WrappingIndent::None;
+        let production = measured_wrap(text, px(width), indent, &mut Default::default(), measure);
+        let production = ixs(production.boundaries);
+        let oracle = ixs(measured_wrap_boundaries(text, px(width), indent, measure));
+        assert_eq!(production, oracle, "{text:?} at {width}");
+        production
+    }
+
+    #[test]
+    fn trailing_spaces_hang_past_the_wrap_width() {
+        // "waits with " is 11 wide with its space, 10 without.
+        assert_eq!(wrapped_at("waits with a", 10.), vec![11]);
+        assert_eq!(wrapped_at("waits with a", 9.), vec![6]);
+        assert_eq!(wrapped_at("hello world", 8.), vec![6]);
+        // A run of spaces stays on the row it ends, however long it is.
+        assert_eq!(wrapped_at("abc      de", 3.), vec![9]);
+        assert!(wrapped_at("abc      ", 3.).is_empty());
+        assert!(wrapped_at("      ", 3.).is_empty());
+        // Spaces inside a row still count.
+        assert_eq!(wrapped_at("a  b", 3.), vec![3]);
+        // A right to left paragraph counts them: "אב גד " does not fit in 5, its text does.
+        assert_eq!(wrapped_at("אב גד ה", 5.), vec!["אב ".len()]);
+        assert_eq!(wrapped_at("ab cd e", 5.), vec!["ab cd ".len()]);
+    }
+
+    #[test]
+    fn a_long_line_of_digits_reads_its_direction_once() {
+        // No letter says which way it reads, so each read goes to the end of the line.
+        let text = "1".repeat(5000);
+        wrap_width::DIRECTION_READS.with(|count| count.set(0));
+        let wrap = measured_wrap(
+            &text,
+            px(80.),
+            WrappingIndent::None,
+            &mut Default::default(),
+            |s| px(s.len() as f32),
+        );
+        assert_eq!(wrap.boundaries.len(), 62);
+        assert_eq!(wrap_width::DIRECTION_READS.with(|count| count.get()), 1);
+    }
+
+    #[test]
+    fn a_wrap_keeps_a_word_initial_hyphen_with_its_word() {
+        assert_eq!(wrapped_at("aaa -draw", 6.), vec![4]);
+        // A hyphen inside a word still ends a row.
+        assert_eq!(wrapped_at("aaa x-draw", 6.), vec![6]);
+        // A word too long for the row is still cut where it stops fitting.
+        assert_eq!(wrapped_at("-abcdefg", 4.), vec![4]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn production_wrap_lets_a_trailing_space_hang() {
+        let cx = shaping_test_context();
+        cx.update(|cx| {
+            let font = test_font();
+            let font_size = px(14.);
+            let value = "waits with a";
+            let width = shaped_width("waits with", &font, font_size, cx);
+            assert!(shaped_width("waits with ", &font, font_size, cx) > width);
+            let text = Rope::from(value);
+            let mut wrapper = TextWrapper::new(font, font_size, Some(width));
+            wrapper.update(&text, &(0..0), &text, cx);
+            assert_eq!(
+                wrapper.line(0).unwrap().wrapped_lines.as_slice(),
+                [0..11, 11..value.len()]
+            );
+        });
     }
 
     #[test]

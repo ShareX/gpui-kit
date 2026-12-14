@@ -9,6 +9,7 @@ mod tests;
 thread_local! {
     /// Actual glyph-measurement passes distinguish cache reuse from visually identical recomputation.
     pub(super) static MEASURED_LINES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(super) static DIRECTION_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// All comparisons that chose the current line breaks must retain their truth value.

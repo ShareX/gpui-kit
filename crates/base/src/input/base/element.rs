@@ -606,6 +606,16 @@ pub(super) fn clamp_vertical_scroll_offset_f64(
     scroll_top.clamp((input_height - scroll_height).min(0.0), 0.0)
 }
 
+/// Where to draw a caret that hung spaces may have taken past the wrap edge: just inside the
+/// edge when it is past it, otherwise where it already is.
+fn hung_caret_x(cursor_x: Pixels, wrap_edge: Pixels) -> Pixels {
+    if cursor_x > wrap_edge {
+        wrap_edge - CURSOR_WIDTH
+    } else {
+        cursor_x
+    }
+}
+
 #[cfg(test)]
 fn clamp_vertical_scroll_offset(
     scroll_top: Pixels,
@@ -1603,7 +1613,20 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
 
             // Apply the final horizontal offset to every caret after cursor-follow and
             // deferred scrolling have been resolved, regardless of selection order.
-            let cursor_x = bounds.left() + cursor_pos.x + last_layout.text_origin_x;
+            let mut cursor_x = bounds.left() + cursor_pos.x + last_layout.text_origin_x;
+            // Spaces that hang past the wrap width must not take the caret past it: a host may
+            // clip the input there. A caret at the edge or before it stays where it is. A right
+            // to left row is lined up past that width and hangs none, so its caret is left alone.
+            let left_aligned = visible_buffer_lines
+                .iter()
+                .position(|&line| line == cursor_row)
+                .is_some_and(|ix| lines[ix].align == TextAlign::Left);
+            if let Some(wrap_width) = last_layout.wrap_width
+                && left_aligned
+            {
+                let wrap_edge = bounds.left() + last_layout.text_origin_x + wrap_width;
+                cursor_x = hung_caret_x(cursor_x, wrap_edge);
+            }
             cursor_infos.push(CursorRenderInfo {
                 bounds: Bounds::new(
                     point(
@@ -8074,6 +8097,40 @@ mod tests {
             assert_eq!(frame(window, cx), 0, "not focused");
             editor.update(cx, |state, cx| state.focus(window, cx));
             assert_eq!(frame(window, cx), 1, "focused again");
+        });
+    }
+
+    #[test]
+    fn only_a_caret_past_the_wrap_edge_moves() {
+        assert_eq!(hung_caret_x(px(150.), px(100.)), px(100.) - CURSOR_WIDTH);
+        // A row that fills the width keeps its caret after the last letter.
+        assert_eq!(hung_caret_x(px(100.), px(100.)), px(100.));
+        assert_eq!(hung_caret_x(px(40.), px(100.)), px(40.));
+    }
+
+    #[gpui::test]
+    fn the_caret_stays_inside_the_wrap_width_after_hung_spaces(cx: &mut TestAppContext) {
+        let text = format!("word{}", " ".repeat(200));
+        let (editor, window) = decoration_editor(cx, &text, true);
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            editor.update(cx, |state, cx| {
+                state.set_selected_range(text.len()..text.len(), cx)
+            });
+            window.draw(cx).clear(cx);
+            let state = editor.read(cx);
+            let layout = state.last_layout.clone().unwrap();
+            let input_bounds = state.input_bounds;
+            // The spaces hang, so the text is one row and nothing scrolls sideways.
+            assert_eq!(state.display_map.wrap_row_count(), 1);
+            assert_eq!(state.scroll_handle.offset().x, px(0.));
+            let element = TextElement::new(editor.clone());
+            let mut bounds = input_bounds;
+            let (carets, _, _, _) =
+                element.layout_cursors(&layout, &mut bounds, input_bounds.size, false, false, cx);
+            let wrap_edge = input_bounds.left() + layout.text_origin_x + layout.wrap_width.unwrap();
+            assert_eq!(carets[0].bounds.right(), wrap_edge);
         });
     }
 

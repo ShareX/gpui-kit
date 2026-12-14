@@ -1,3 +1,7 @@
+> **ShareX team copy.** The `sharex` branch is upstream `v1.0.0` with the ShareX patches listed in
+> [PATCHES.md](PATCHES.md). ShareX builds GPUI Kit from this repository.
+> The rest of this page is upstream's README.
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/longbridge/gpui-kit/main/website/public/logo.svg" width="112" alt="GPUI Kit logo" />
   <br>
