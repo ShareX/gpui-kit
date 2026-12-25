@@ -1,4 +1,4 @@
-> **ShareX team copy.** The `sharex` branch is upstream `v1.0.0` with the ShareX patches listed in
+> **ShareX team copy.** The `sharex` branch is upstream `v1.1.0` with the ShareX patches listed in
 > [PATCHES.md](PATCHES.md). ShareX builds GPUI Kit from this repository.
 > The rest of this page is upstream's README.
 
