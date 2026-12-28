@@ -5,7 +5,7 @@ GitHub fork of [longbridge/gpui-kit](https://github.com/longbridge/gpui-kit), ke
 | Branch | What it is |
 |---|---|
 | `main` | Upstream's `main` as of the fork (13 December 2026). Not synced since (see below) |
-| `sharex` (default) | Tag `v1.1.0` (`69b14e8f`) plus our patches listed below. ShareX uses it as `gpui-kit`, `gpui-component`, `gpui-base`, `gpui-component-macros` and `gpui-kit-assets` 1.1.0+sharex.1 |
+| `sharex` (default) | Tag `v1.2.0` (`418ca938`) plus our patches listed below. ShareX uses it as `gpui-kit`, `gpui-component`, `gpui-base`, `gpui-component-macros` and `gpui-kit-assets` 1.2.0+sharex.1 |
 
 ShareX-Rust pins a commit of this repository with the `rev` of five `[patch.crates-io]` entries in its `Cargo.toml`,
 so a change here reaches ShareX only after a ShareX-Rust PR moves that `rev`.
@@ -14,7 +14,7 @@ so a change here reaches ShareX only after a ShareX-Rust PR moves that `rev`.
 
 ### At a glance
 
-Two patches on top of upstream `v1.1.0`.
+Two patches on top of upstream `v1.2.0`.
 
 | # | Where | What was wrong | ShareX-Rust issue | Commit | Upstream |
 |---|---|---|---|---|---|
@@ -22,7 +22,7 @@ Two patches on top of upstream `v1.1.0`.
 | 2 | All | A row could end in the hyphen that starts a word, splitting `-draw_mouse` | #1672 | [`a640d0c`](https://github.com/ShareX/gpui-kit/commit/a640d0c7), follow-up [`1918536`](https://github.com/ShareX/gpui-kit/commit/19185364) | Can go upstream, not proposed yet |
 
 Each patch is one commit and gets a row here and a paragraph under Details, in the same push. To check this list
-against the branch: `git log --no-merges v1.1.0..sharex` (commits that only touch documentation or versions are not
+against the branch: `git log --no-merges v1.2.0..sharex` (commits that only touch documentation or versions are not
 patches).
 
 ### Details
@@ -43,16 +43,16 @@ input's lines that hold inline elements. Lines with inlays or styled spans get b
 
 ## Versions
 
-The five crates ShareX builds are `1.1.0+sharex.N`. The part after `+` is build metadata, so a requirement for
-`1.1.0` still matches. Raise N with each change ShareX picks up.
+The five crates ShareX builds are `1.2.0+sharex.N`. The part after `+` is build metadata, so a requirement for
+`1.2.0` still matches. Raise N with each change ShareX picks up.
 
 ## Tests
 
-Both patches carry forward to 1.1.0. Compare the net source changes with `git diff 69b14e8f sharex -- crates/base/src`. The original commits above remain reachable through the previous sharex branch history.
+Both patches carry forward to 1.2.0 (upstream `74d0446f` only reserves room for trailing spaces in `inline_flow` measured width, and no LB20a fix landed). Compare the net source changes with `git diff 418ca938 sharex -- crates/base/src`. The original commits above remain reachable through the previous sharex branch history.
 
 ## Reading the source while debugging ShareX
 
-This branch must stay at the upstream tag ShareX-Rust asks for (`gpui-kit` 1.1.0). Check out `sharex` next to the
+This branch must stay at the upstream tag ShareX-Rust asks for (`gpui-kit` 1.2.0). Check out `sharex` next to the
 ShareX-Rust checkout (`../gpui-kit`). The steps to build ShareX against this source are in ShareX-Rust's
 `docs/rust/DEVELOPMENT.md`, section "GPUI Kit source".
 
